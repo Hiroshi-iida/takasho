@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ToDo アプリ（アラーム通知付き）</title>
+
+<style>
+/* ---- カラー変数 ---- */
+:root {
+    --bg: #f5f7fb;
+    --card: white;
+    --text: #222;
+    --sub: #777;
+    --accent: #4e73df;
+    --danger: #e74c3c;
+}
+
+.dark {
+    --bg: #1d1f27;
+    --card: #2a2d37;
+    --text: #e6e6e6;
+    --sub: #aaa;
+    --accent: #5c8cff;
+    --danger: #ff6b6b;
+}
+
+/* ---- 基本レイアウト ---- */
+body {
+    font-family: "Segoe UI", sans-serif;
+    background: var(--bg);
+    display: flex;
+    justify-content: center;
+    padding-top: 40px;
+    color: var(--text);
+    transition: 0.3s;
+}
+
+.container {
+    background: var(--card);
+    width: 360px;
+    padding: 20px;
+    border-radius: 10px;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.15);
+}
+
+/* ---- 入力 ---- */
+input, button {
+    width: 100%;
+    padding: 10px;
+    margin-top: 10px;
+    border-radius: 5px;
+}
+
+#taskInput, #alarmInput {
+    background: var(--card);
+    border: 1px solid var(--sub);
+    color: var(--text);
+}
+
+/* ---- ボタン ---- */
+button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    cursor: pointer;
+}
+
+/* ダークモード切り替えボタン */
+.dark-toggle {
+    background: var(--sub);
+}
+
+/* ---- リスト ---- */
+ul {
+    padding: 0;
+    margin-top: 20px;
+    list-style: none;
+}
+
+li {
+    background: var(--bg);
+    margin-bottom: 10px;
+    padding: 10px;
+    border-radius: 5px;
+    border: 1px solid var(--sub);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    transition: 0.3s;
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+    animation: fadeIn 0.3s forwards;
+}
+
+/* ---- 追加アニメーション ---- */
+@keyframes fadeIn {
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+/* ---- 削除アニメ ---- */
+.removing {
+    opacity: 0 !important;
+    transform: scale(0.7) !important;
+}
+
+/* ---- ドラッグ ---- */
+li.dragging {
+    opacity: 0.4 !important;
+    transform: scale(1.05) !important;
+    background: var(--accent);
+    color: white;
+}
+
+/* ---- アラーム通知時 ---- */
+.alert {
+    background: #ffeaa7 !important;
+    border-color: #fdcb6e !important;
+}
+
+/* ---- ボタン ---- */
+.delete-btn {
+    background: var(--danger);
+    padding: 4px 8px;
+    border-radius: 4px;
+    color: white;
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.done {
+    text-decoration: line-through;
+    color: var(--sub);
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+    <button class="dark-toggle" onclick="toggleDark()">🌙 ダークモード</button>
+    <h2>ToDo + アラーム通知</h2>
+
+    <input type="text" id="taskInput" placeholder="タスクを入力..." />
+    <input type="datetime-local" id="alarmInput" />
+
+    <button onclick="addTask()">追加</button>
+
+    <ul id="taskList"></ul>
+</div>
+
+<script>
+const taskInput = document.getElementById("taskInput");
+const alarmInput = document.getElementById("alarmInput");
+const taskList = document.getElementById("taskList");
+
+/* ------------------ ① ロード ------------------ */
+window.onload = () => {
+    const theme = localStorage.getItem("theme");
+    if (theme === "dark") document.body.classList.add("dark");
+
+    const saved = JSON.parse(localStorage.getItem("todos") || "[]");
+    saved.forEach(t => renderTask(t.text, t.done, t.alarm));
+};
+
+/* ------------------ ② ダークモード ------------------ */
+function toggleDark() {
+    document.body.classList.toggle("dark");
+    localStorage.setItem(
+        "theme",
+        document.body.classList.contains("dark") ? "dark" : "light"
+    );
+}
+
+/* ------------------ ③ ToDo追加 ------------------ */
+function addTask() {
+    const text = taskInput.value.trim();
+    const alarm = alarmInput.value;
+
+    if (!text) return;
+
+    renderTask(text, false, alarm);
+    saveTasks();
+
+    taskInput.value = "";
+    alarmInput.value = "";
+}
+
+/* ------------------ ④ DOMに描画 ------------------ */
+function renderTask(text, done, alarm) {
+    const li = document.createElement("li");
+    li.draggable = true;
+
+    const span = document.createElement("span");
+    span.textContent = text;
+    if (done) span.classList.add("done");
+
+    const info = document.createElement("small");
+    info.style.marginLeft = "10px";
+    info.style.color = "var(--sub)";
+    if (alarm) info.textContent = "⏰ " + alarm.replace("T", " ");
+
+    span.onclick = () => {
+        span.classList.toggle("done");
+        saveTasks();
+    };
+
+    const del = document.createElement("span");
+    del.textContent = "削除";
+    del.className = "delete-btn";
+
+    del.onclick = () => {
+        li.classList.add("removing");
+        setTimeout(() => {
+            li.remove();
+            saveTasks();
+        }, 300);
+    };
+
+    const left = document.createElement("div");
+    left.style.display = "flex";
+    left.style.flexDirection = "column";
+    left.appendChild(span);
+    if (alarm) left.appendChild(info);
+
+    li.appendChild(left);
+    li.appendChild(del);
+    taskList.appendChild(li);
+
+    /* ---- ドラッグ ---- */
+    li.addEventListener("dragstart", () => li.classList.add("dragging"));
+    li.addEventListener("dragend", () => {
+        li.classList.remove("dragging");
+        saveTasks();
+    });
+
+    /* ---- アラームチェック開始 ---- */
+    if (alarm) startAlarmWatch(li, text, alarm);
+}
+
+/* ------------------ ⑤ 並び替え ------------------ */
+taskList.addEventListener("dragover", e => {
+    e.preventDefault();
+    const dragging = document.querySelector(".dragging");
+    const after = getDragAfterElement(taskList, e.clientY);
+
+    if (after == null) taskList.appendChild(dragging);
+    else taskList.insertBefore(dragging, after);
+});
+
+function getDragAfterElement(container, y) {
+    const els = [...container.querySelectorAll("li:not(.dragging)")];
+    return els.find(el => {
+        const box = el.getBoundingClientRect();
+        return y < box.top + box.height / 2;
+    });
+}
+
+/* ------------------ ⑥ 保存 ------------------ */
+function saveTasks() {
+    const tasks = [];
+    document.querySelectorAll("#taskList li").forEach(li => {
+        const text = li.querySelector("span").textContent;
+        const done = li.querySelector("span").classList.contains("done");
+
+        const info = li.querySelector("small");
+        const alarm = info ? info.textContent.replace("⏰ ", "").replace(" ", "T") : null;
+
+        tasks.push({ text, done, alarm });
+    });
+
+    localStorage.setItem("todos", JSON.stringify(tasks));
+}
+
+/* ------------------ ⑦ アラーム機能 ------------------ */
+function startAlarmWatch(li, text, alarmTime) {
+    const target = new Date(alarmTime).getTime();
+
+    const timer = setInterval(() => {
+        const now = Date.now();
+        if (now >= target) {
+            clearInterval(timer);
+            li.classList.add("alert");
+
+            // ブラウザ通知
+            requestNotification(() => {
+                new Notification("⏰ タスクの時間です！", {
+                    body: text,
+                    icon: "https://cdn-icons-png.flaticon.com/512/2088/2088617.png"
+                });
+            });
+        }
+    }, 1000);
+}
+
+/* 通知許可 */
+function requestNotification(callback) {
+    if (Notification.permission === "granted") {
+        callback();
+    } else if (Notification.permission !== "denied") {
+        Notification.requestPermission().then(p => {
+            if (p === "granted") callback();
+        });
+    }
+}
+</script>
+</body>
+</html>
